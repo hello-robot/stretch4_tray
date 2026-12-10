@@ -7,6 +7,42 @@
   separator_after: true
   category: docs
   visible_in_tray: true
+- key: update
+  icon: ''
+  name: Update Stretch
+  command: bash -c "setsid -f stretch_update > /dev/null 2>&1"
+  open_terminal: false
+  description: Check for and install updates to Stretch 4 packages and repos.
+  separator_after: false
+  category: robot
+  visible_in_tray: true
+- key: stretch_system_check
+  icon: ''
+  name: Stretch System Check
+  command: stretch_system_check
+  open_terminal: true
+  description: Run stretch system check.
+  separator_after: false
+  category: diagnosis
+  visible_in_tray: true
+- key: stretch_status_viz
+  icon: ''
+  name: Stretch Status
+  command: stretch_status
+  open_terminal: true
+  description: Run stretch_status to see joint positions and server status.
+  separator_after: true
+  category: diagnosis
+  visible_in_tray: true
+- key: stretch_collision_viz
+  icon: ''
+  name: Collision Vizualization
+  command: stretch_collision_viz
+  open_terminal: true
+  description: Run stretch collision visualization.
+  separator_after: true
+  category: diagnosis
+  visible_in_tray: true
 - key: home
   icon: ''
   name: Home Stretch
@@ -22,7 +58,7 @@
   command: stretch_robot_stow
   open_terminal: true
   description: Stow Stretch's arm, wrist and gripper.
-  separator_after: true
+  separator_after: false
   category: robot
   visible_in_tray: true
 - key: zenoh_router
@@ -172,34 +208,6 @@
   category: ros2_nav2
   visible_in_tray: false
 
-- key: stretch_collision_viz
-  icon: ''
-  name: Collision Vizualization
-  command: stretch_collision_viz
-  open_terminal: true
-  description: Run stretch collision visualization.
-  separator_after: false
-  category: diagnosis
-  visible_in_tray: true
-- key: stretch_status_viz
-  icon: ''
-  name: Joint Status
-  command: stretch_status
-  open_terminal: true
-  description: Run stretch_status to see joint positions and server status.
-  separator_after: true
-  category: diagnosis
-  visible_in_tray: true
-
-- key: stretch_system_check
-  icon: ''
-  name: Stretch System Check
-  command: stretch_system_check
-  open_terminal: true
-  description: Run stretch system check.
-  separator_after: false
-  category: diagnosis
-  visible_in_tray: true
 - key: stretch_body_server_start
   icon: ''
   name: 'Stretch Body Server: Launch'
