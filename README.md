@@ -61,6 +61,16 @@ To view continuous logs:
 journalctl --user -u stretch_tray.service -f
 ```
 
+### Update Notifications
+
+When the tray starts, and every 6 hours after that, it runs `stretch_update --check` in the background. If updates are available:
+
+- an orange dot appears on the tray icon,
+- the **Update Stretch** menu item shows how many, e.g. **Update Stretch (9 available)**,
+- a desktop notification lists the count (once for each new update, not every check).
+
+Choose **Update Stretch** to open the update tool. When you close it, the tray checks again, and the dot clears once everything is installed. If `stretch_update` is not installed, the tray skips the check.
+
 ### Configuration
 
 On the first run, `stretch_tray` creates a user-editable configuration file at:

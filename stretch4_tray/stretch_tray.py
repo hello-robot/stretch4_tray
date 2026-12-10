@@ -19,6 +19,9 @@ from stretch4_tray.get_stretch_version import StretchVersion, get_stretch_versio
 from stretch4_tray.visible_shell import ExecutionResult, VisibleShell
 from stretch4_tray.stretch_tray_logger import create_stretch_tray_logger
 from stretch4_tray.scripts_config import ScriptsConfig
+from stretch4_tray.update_checker import UPDATE_SCRIPT_KEY, UpdateChecker, add_update_badge
+
+TRAY_TITLE = "Stretch System Tray"
 
 
 def get_package_version() -> str:
@@ -85,10 +88,21 @@ class StretchSystemTray:
 
     def __init__(self, use_battery_monitoring: bool):
         """Initialize the system tray application."""
-        self.icon: pystray._base.Icon
+        self.icon: pystray._base.Icon | None = None
         self.running = True
 
         self.logger, file_path =  create_stretch_tray_logger("stretch_system_tray")
+
+        # What the icon currently shows, so it can be redrawn when the update status changes
+        self._icon_lock = threading.Lock()
+        self._icon_path: Path | None = None
+        self._is_server_connected = True
+
+        self.update_checker = UpdateChecker(
+            on_change=self._on_update_status_change,
+            logger=self.logger,
+            notify=self._show_notification,
+        )
 
         self.battery_monitor = None
         if use_battery_monitoring:
@@ -158,18 +172,10 @@ class StretchSystemTray:
         """Update the system tray icon."""
 
         try:
-            image = Image.open(icon_path)
-
-            if not is_server_connected:
-                # Convert the image to grayscale, retaining alpha if present
-                image = image.convert("RGBA")
-                from PIL import ImageOps
-                r, g, b, a = image.split()
-                rgb = Image.merge("RGB", (r, g, b))
-                gray = ImageOps.grayscale(rgb)
-                image = Image.merge("RGBA", (gray, gray, gray, a))
-
-            self.icon.icon = image
+            with self._icon_lock:
+                self._icon_path = icon_path
+                self._is_server_connected = is_server_connected
+                self._render_icon()
 
             # Update the menu to reflect new battery status
             self._update_menu()
@@ -179,6 +185,35 @@ class StretchSystemTray:
         except Exception as e:
             self.logger.error(f"Error updating icon: {e}")
             raise e
+
+    def _render_icon(self):
+        """Draw the current icon: greyed out when the server is disconnected, badged when updates are available."""
+        if self.icon is None:
+            return
+        image = Image.open(self._icon_path or self.icons_dir / "tray_icon.png")
+
+        if not self._is_server_connected:
+            # Convert the image to grayscale, retaining alpha if present
+            image = image.convert("RGBA")
+            from PIL import ImageOps
+            r, g, b, a = image.split()
+            rgb = Image.merge("RGB", (r, g, b))
+            gray = ImageOps.grayscale(rgb)
+            image = Image.merge("RGBA", (gray, gray, gray, a))
+
+        # The badge stays in color even when the icon is greyed out
+        if self.update_checker.has_updates:
+            image = add_update_badge(image)
+
+        self.icon.icon = image
+        self.icon.title = self.update_checker.tooltip(TRAY_TITLE)
+
+    def _on_update_status_change(self):
+        """Redraw the icon and Update menu item after an update check changes the result."""
+        with self._icon_lock:
+            self._render_icon()
+        self._update_menu()
+        self.logger.info(f"Update status changed: {self.update_checker.update_count} update(s) available")
 
     def _update_menu(self):
         """Update the system tray menu with current information."""
@@ -300,6 +335,7 @@ class StretchSystemTray:
     def quit(self):
         self.logger.info("Shutting down Stretch system tray application")
         self.running = False
+        self.update_checker.stop()
 
         # Ensure we disconnect from robot
         if self.battery_monitor is not None:
@@ -318,10 +354,21 @@ class StretchSystemTray:
         icon = script_config.icon
         name = script_config.name
 
+        if key == UPDATE_SCRIPT_KEY:
+            return item(
+                f'{icon + " " if icon else ""}{self.update_checker.menu_label(name)}',
+                lambda : self._open_update(),
+            )
+
         return item(
             f'{icon + " " if icon else ""}{name}',
             lambda : self.execute_command(key),
         )
+
+    def _open_update(self):
+        """Open the update GUI, then re-check once it closes so the badge clears after updating."""
+        self.execute_command(UPDATE_SCRIPT_KEY)
+        self.update_checker.recheck_after_update_gui_closes()
 
     def open_all_scripts_dialog(self):
         """Open a Tkinter dialog showing all scripts grouped by category."""
@@ -448,7 +495,10 @@ class StretchSystemTray:
                             name = f"{script_config.icon}  {name}"
                         
                         def cmd(k=script_config.key):
-                            self.execute_command(k)
+                            if k == UPDATE_SCRIPT_KEY:
+                                self._open_update()
+                            else:
+                                self.execute_command(k)
                             root.destroy()
                             
                         # Custom flat button using tk.Label for easy hover effects
@@ -528,7 +578,7 @@ class StretchSystemTray:
 
         # Create and run the system tray icon
         self.icon = pystray.Icon(
-            "stretch_robot", icon, "Stretch System Tray", menu=self.create_menu()
+            "stretch_robot", icon, TRAY_TITLE, menu=self.create_menu()
         )
 
         self.logger.info("Starting the Stretch system tray icon app")
@@ -539,6 +589,7 @@ class StretchSystemTray:
             self.logger.info("Icon visibility set to True")
             if self.battery_monitor:
                 self.battery_monitor._start_battery_monitoring()
+            self.update_checker.start()
 
         # Start battery monitoring
         self.icon.run(setup)
