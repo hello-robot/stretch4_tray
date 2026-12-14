@@ -32,14 +32,14 @@ When a new version is released, you can easily upgrade both the software and you
    pip install -U hello-robot-stretch4-tray
    ```
 
-2. **Update your menu scripts**:
-   To fetch any newly added commands or tool scripts, run the factory reset command:
+2. **Restart the tray** (or log out and back in):
    ```bash
-   stretch_tray --factory_reset
+   stretch_tray --restart
    ```
-   
-   > [!TIP]
-   > **Your custom scripts are safe!** If you've modified your `stretch_tray.yaml` configuration, `--factory_reset` automatically backs up your existing configuration to a file named `stretch_tray.yaml.bak_<timestamp>`. You can then open that backup and copy your custom commands back into the newly updated `stretch_tray.yaml` config file.
+
+   When the tray starts, it checks whether the new release changed the default menu scripts. If it did, the tray backs up your `stretch_tray.yaml` to `stretch_tray.yaml.bak_<timestamp>`, replaces it with the new defaults, and shows a notification with the backup's path. This happens even if you edited the file, so copy any custom commands back from the backup. If the defaults did not change, your edits are kept.
+
+   To reset your menu scripts to the defaults at any time, run `stretch_tray --factory_reset`.
 
 ### Managing `stretch4_tray` Service (Recommended)
 
