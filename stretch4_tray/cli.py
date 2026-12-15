@@ -56,7 +56,9 @@ def install_tray():
         env = os.environ.copy()
         env["PYTHON_PATH"] = sys.executable
         subprocess.run([script_path, "--install"], env=env, check=True)
-        subprocess.run([script_path, "--start"], env=env, check=True)
+
+        # Restart (not just start) so a tray that is already running reloads with the new package
+        subprocess.run([script_path, "--restart"], env=env, check=True)
     else:
         print("Error: Could not find systemd_service.sh")
         sys.exit(1)
@@ -85,8 +87,8 @@ def kill_tray():
     print("Done killing stretch_tray processes.")
 
 
-def factory_reset(restart_daemon=True):
-    """Reset the user configuration file."""
+def factory_reset(restart_daemon=True) -> Path | None:
+    """Reset the user configuration file. Returns the backup of the old config, if there was one."""
     from datetime import datetime
     import shutil
     from stretch4_tray.get_stretch_version import StretchVersion, get_stretch_version
@@ -94,7 +96,7 @@ def factory_reset(restart_daemon=True):
     
     if stretch_version == StretchVersion.mock:
         print("Mock version detected. Factory reset is not applicable as built-in config is used.")
-        return
+        return None
 
     fleet_path = os.environ.get('HELLO_FLEET_PATH')
     fleet_id = os.environ.get('HELLO_FLEET_ID')
@@ -104,7 +106,8 @@ def factory_reset(restart_daemon=True):
         sys.exit(1)
 
     user_config_file = Path(fleet_path) / fleet_id / "stretch_tray.yaml"
-    
+    backup_file = None
+
     if user_config_file.exists():
         try:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -113,7 +116,7 @@ def factory_reset(restart_daemon=True):
             print(f"✓ Backed up old config {user_config_file} to {backup_file}")
         except Exception as e:
             print(f"Error: Failed to backup user config: {e}")
-            return
+            return None
     else:
         print("No existing user configuration found.")
 
@@ -135,6 +138,7 @@ def factory_reset(restart_daemon=True):
             restart_tray()
     except Exception as e:
         print(f"Error: Failed to create default config: {e}")
+    return backup_file
 
 
 def main():

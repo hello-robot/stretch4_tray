@@ -6,6 +6,7 @@ import sys
 import threading
 import subprocess
 import logging
+import hashlib
 from datetime import datetime
 from pathlib import Path
 
@@ -44,16 +45,22 @@ def get_package_version() -> str:
     return "0.0.0"
 
 
+def get_defaults_hash(default_config: Path) -> str:
+    """Short hash of a default scripts file, used to tell when a new release changed it."""
+    return hashlib.sha256(default_config.read_bytes()).hexdigest()[:16]
+
+
 def create_user_config_file(default_config: Path, target_user_config: Path) -> None:
-    """Create a user configuration file from default_config with CalVer version injected at the top."""
+    """Create a user configuration file from default_config, with the package version and
+    a hash of default_config recorded at the top."""
     pkg_version = get_package_version()
     content = default_config.read_text()
-    version_header = f"- version: '{pkg_version}'\n"
+    header = f"- version: '{pkg_version}'\n  defaults_hash: '{get_defaults_hash(default_config)}'\n"
     target_user_config.parent.mkdir(parents=True, exist_ok=True)
-    target_user_config.write_text(version_header + content)
+    target_user_config.write_text(header + content)
 
 
-def get_config_version(config_file: Path) -> str | None:
+def _get_config_header_value(config_file: Path, field: str) -> str | None:
     if not config_file.exists():
         return None
     try:
@@ -61,24 +68,27 @@ def get_config_version(config_file: Path) -> str | None:
             data = yaml.safe_load(f)
             if isinstance(data, list):
                 for item in data:
-                    if isinstance(item, dict) and 'version' in item:
-                        return str(item['version'])
+                    if isinstance(item, dict) and field in item:
+                        return str(item[field])
     except Exception:
         pass
     return None
 
 
-def is_version_ahead(repo_v: str, user_v: str | None) -> bool:
-    if not user_v:
-        return True
-    try:
-        from packaging.version import parse as parse_version
-        return parse_version(str(repo_v)) > parse_version(str(user_v))
-    except ImportError:
-        import re
-        def parse_simple(v_str):
-            return [int(x) for x in re.findall(r'\d+', str(v_str))]
-        return parse_simple(repo_v) > parse_simple(user_v)
+def get_config_version(config_file: Path) -> str | None:
+    return _get_config_header_value(config_file, 'version')
+
+
+def get_config_defaults_hash(config_file: Path) -> str | None:
+    return _get_config_header_value(config_file, 'defaults_hash')
+
+
+def defaults_changed_since_created(user_config: Path, default_config: Path) -> bool:
+    """True if default_config differs from the defaults user_config was created from.
+
+    Configs written before the hash was recorded count as changed, so they are reset once.
+    """
+    return get_config_defaults_hash(user_config) != get_defaults_hash(default_config)
 
 
 class StretchSystemTray:
@@ -139,18 +149,22 @@ class StretchSystemTray:
             else:
                 raise NotImplementedError(f"Unsupported stretch version: {stretch_version}")
 
-            # Check version differences and trigger factory reset if package version is ahead
-            if self.user_config_file.exists():
-                pkg_version = get_package_version()
-                user_version = get_config_version(self.user_config_file)
-
-                if is_version_ahead(pkg_version, user_version):
-                    self.logger.info(
-                        f"Package CalVer version ({pkg_version}) is ahead of user config version ({user_version}). "
-                        "Invoking factory reset..."
+            # If this release ships different default scripts than the ones the user's config was
+            # created from, back up the user's config (edited or not) and replace it with the new defaults.
+            if self.user_config_file.exists() and defaults_changed_since_created(self.user_config_file, default_config):
+                self.logger.info(
+                    f"Default scripts in {default_config} changed since {self.user_config_file} was created. "
+                    "Backing it up and replacing it with the new defaults..."
+                )
+                from stretch4_tray.cli import factory_reset
+                backup_file = factory_reset(restart_daemon=False)
+                if backup_file:
+                    message = (
+                        "The tray menu was updated with this release's scripts. "
+                        f"Your previous config was saved to {backup_file}"
                     )
-                    from stretch4_tray.cli import factory_reset
-                    factory_reset(restart_daemon=False)
+                    self.logger.info(message)
+                    self._show_notification(message)
 
             # Initialize user config if it doesn't exist (or was moved by factory reset)
             if not self.user_config_file.exists():
