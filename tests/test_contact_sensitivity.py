@@ -124,7 +124,7 @@ class TestMonitor(unittest.TestCase):
         self.monitor._set_level('low_strength', None)
         self.assertEqual(set(self.levels().values()), {'low_strength'})
         self.assertEqual(self.monitor.snapshot.overall, 'low_strength')
-        self.assertEqual(self.notifications, ["Contact sensitivity: all joints set to Low"])
+        self.assertEqual(self.notifications, ["Strength: all joints set to Low"])
 
     def test_set_one_joint(self):
         self.monitor._set_level('high_strength', 'lift')

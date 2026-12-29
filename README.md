@@ -71,9 +71,9 @@ When the tray starts, and every 6 hours after that, it runs `stretch_update --ch
 
 Choose **Update Stretch** to open the update tool. When you close it, the tray checks again, and the dot clears once everything is installed. If `stretch_update` is not installed, the tray skips the check.
 
-### Contact Sensitivity
+### Strength
 
-On Stretch 4, the **Contact Sensitivity** submenu shows the guarded contact strength (Low, Medium, High or Off) and lets you change it. The submenu title shows the robot's overall level, or **Mixed** if the joints differ.
+On Stretch 4, the **Strength** submenu shows the guarded contact strength (Low, Medium, High or Off, the names gamepad teleop uses) and lets you change it. The submenu title shows the robot's overall level, or **Mixed** if the joints differ.
 
 - **All joints** sets every joint at once, like `robot.set_guarded_contact_sensitivity()`.
 - Each joint (Lift, Arm, Base, Wrist Yaw/Pitch/Roll) can be set on its own, like `robot.lift.set_guarded_contact_sensitivity()`.

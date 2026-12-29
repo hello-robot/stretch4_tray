@@ -297,7 +297,7 @@ class ContactSensitivityMonitor:
             with self._robot_lock:
                 robot = self._ensure_connected()
                 if robot is None:
-                    self.notify("Could not set contact sensitivity: the Stretch Body Server is not running.")
+                    self.notify("Could not set strength: the Stretch Body Server is not running.")
                     return
 
                 clients = self._joint_clients(robot)
@@ -319,10 +319,10 @@ class ContactSensitivityMonitor:
                             self._set_levels[t] = level
 
             self.logger.info(f"Contact sensitivity: set {what} to {level}")
-            self.notify(f"Contact sensitivity: {what} set to {level_label(level)}")
+            self.notify(f"Strength: {what} set to {level_label(level)}")
         except Exception as e:
             self.logger.error(f"Contact sensitivity: could not set {what} to {level}: {e}")
-            self.notify(f"Could not set contact sensitivity for {what}: {e}")
+            self.notify(f"Could not set strength for {what}: {e}")
             return
 
         # Give the server a moment to apply it, so the menu shows the new level

@@ -394,12 +394,12 @@ class StretchSystemTray:
 
     def _create_contact_sensitivity_menu_item(self):
         """
-        'Contact Sensitivity: <level>' submenu: one list of levels for all joints, and one per joint.
+        'Strength: <level>' submenu (guarded contact, named as in gamepad teleop): one list of levels for all joints, and one per joint.
         Levels the server doesn't report (lift, arm and base say only on/off) show as 'On' until the tray sets one.
         """
         monitor = self.contact_sensitivity
         snapshot = monitor.snapshot
-        title = "Contact Sensitivity"
+        title = "Strength"
 
         if not snapshot.connected or not snapshot.joints:
             return item(f"{title}: Unknown", pystray.Menu(
