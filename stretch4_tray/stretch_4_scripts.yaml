@@ -36,7 +36,7 @@
   visible_in_tray: true
 - key: stretch_collision_viz
   icon: ''
-  name: Collision Vizualization
+  name: Collision Visualization
   command: stretch_collision_viz
   open_terminal: true
   description: Run stretch collision visualization.

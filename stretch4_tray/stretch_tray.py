@@ -16,6 +16,7 @@ from pystray import MenuItem as item
 from PIL import Image
 
 from stretch4_tray.battery_monitor_system_tray import BatteryMonitoring
+from stretch4_tray.contact_sensitivity import ContactSensitivityMonitor, MockRobotClient, level_label
 from stretch4_tray.get_stretch_version import StretchVersion, get_stretch_version
 from stretch4_tray.visible_shell import ExecutionResult, VisibleShell
 from stretch4_tray.stretch_tray_logger import create_stretch_tray_logger
@@ -124,6 +125,16 @@ class StretchSystemTray:
 
         # Determine stretch version
         stretch_version = get_stretch_version()
+
+        # Guarded contact sensitivity is a Stretch 4 (stretch4_body) feature
+        self.contact_sensitivity: ContactSensitivityMonitor | None = None
+        if stretch_version in (StretchVersion.stretch_4, StretchVersion.mock):
+            self.contact_sensitivity = ContactSensitivityMonitor(
+                logger=self.logger,
+                on_change=self._update_menu,
+                notify=self._show_notification,
+                robot_factory=MockRobotClient if stretch_version == StretchVersion.mock else None,
+            )
 
         if stretch_version == StretchVersion.mock:
             # For mock, use the built-in stretch_4_scripts.yaml directly
@@ -350,6 +361,8 @@ class StretchSystemTray:
         self.logger.info("Shutting down Stretch system tray application")
         self.running = False
         self.update_checker.stop()
+        if self.contact_sensitivity is not None:
+            self.contact_sensitivity.stop()
 
         # Ensure we disconnect from robot
         if self.battery_monitor is not None:
@@ -378,6 +391,44 @@ class StretchSystemTray:
             f'{icon + " " if icon else ""}{name}',
             lambda : self.execute_command(key),
         )
+
+    def _create_contact_sensitivity_menu_item(self):
+        """
+        'Strength: <level>' submenu (guarded contact, named as in gamepad teleop): one list of levels for all joints, and one per joint.
+        Levels the server doesn't report (lift, arm and base say only on/off) show as 'On' until the tray sets one.
+        """
+        monitor = self.contact_sensitivity
+        snapshot = monitor.snapshot
+        title = "Strength"
+
+        if not snapshot.connected or not snapshot.joints:
+            return item(f"{title}: Unknown", pystray.Menu(
+                item("Stretch Body Server is not connected", None, enabled=False),
+                item("Refresh", lambda: monitor.refresh()),
+            ))
+
+        # pystray passes (icon, item) to callbacks that take arguments, so bind values with closures
+        def set_action(level, joint=None):
+            return lambda: monitor.set_level(level, joint)
+
+        def is_level(current, level):
+            return lambda _item: current == level
+
+        def level_items(levels, current, joint=None):
+            return [
+                item(level_label(level), set_action(level, joint), checked=is_level(current, level), radio=True)
+                for level in levels
+            ]
+
+        overall = snapshot.overall
+        submenu = [
+            item("All joints", pystray.Menu(*level_items(snapshot.robot_levels, overall))),
+            pystray.Menu.SEPARATOR,
+        ]
+        for j in snapshot.joints:
+            submenu.append(item(f"{j.label}: {level_label(j.level)}", pystray.Menu(*level_items(j.levels, j.level, j.joint))))
+
+        return item(f"{title}: {level_label(overall)}", pystray.Menu(*submenu))
 
     def _open_update(self):
         """Open the update GUI, then re-check once it closes so the badge clears after updating."""
@@ -561,9 +612,10 @@ class StretchSystemTray:
                     self.battery_monitor.refresh_battery_status,
                     default=True,
                 ),
+                self._create_contact_sensitivity_menu_item(),
                 pystray.Menu.SEPARATOR,
             ]
-
+        
         # Add robot script commands from JSON config
         for key, script_config in self.robot_scripts.items():
             if not script_config.visible_in_tray:
@@ -604,6 +656,8 @@ class StretchSystemTray:
             if self.battery_monitor:
                 self.battery_monitor._start_battery_monitoring()
             self.update_checker.start()
+            if self.contact_sensitivity:
+                self.contact_sensitivity.start()
 
         # Start battery monitoring
         self.icon.run(setup)
